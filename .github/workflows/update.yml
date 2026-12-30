@@ -1,0 +1,42 @@
+name: Update FPL data
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the latest FPL data
+        working-directory: site
+        run: python3 ../refresh.py --auto
+      - name: Save new data
+        id: save
+        run: |
+          if git diff --quiet; then echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update FPL data"
+          git push
+          echo "changed=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.save.outputs.changed == 'yes' || github.event_name != 'schedule'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        if: steps.save.outputs.changed == 'yes' || github.event_name != 'schedule'
+        uses: actions/deploy-pages@v4
